@@ -39,6 +39,10 @@ export function ThemedLineChart(props: {
   style?: Partial<ViewStyle>;
   /** 점을 숨긴다. 회차가 많아 점이 뭉개질 때 쓴다. */
   hideDots?: boolean;
+  /** 세로 격자선을 숨긴다. 점이 많아 격자가 빗살처럼 촘촘할 때 쓴다. */
+  hideVerticalLines?: boolean;
+  /** 곡선 보간을 끄고 직선으로 잇는다. 점이 많아 보간이 계단처럼 보일 때 쓴다. */
+  straight?: boolean;
   /**
    * 곡선 아래 면 채움을 끈다.
    *
@@ -88,6 +92,7 @@ export function ThemedLineChart(props: {
       yAxisSuffix={props.yAxisSuffix ?? ''}
       yAxisInterval={1}
       withDots={!props.hideDots}
+      withVerticalLines={!props.hideVerticalLines}
       withShadow={!props.hideFill}
       // chart-kit 이 toFixed 로 만든 라벨을 locale 표기로 바꾼다 (de/es 는 쉼표 소수 구분자)
       formatYLabel={
@@ -103,7 +108,7 @@ export function ThemedLineChart(props: {
         propsForDots: { r: '4', strokeWidth: '2', stroke: brandColor },
         propsForBackgroundLines: { stroke: colors.chartGrid },
       }}
-      bezier
+      bezier={!props.straight}
       // 음수 marginRight 만큼 SVG 캔버스가 넓어진다 (X_LABEL_RIGHT_OVERFLOW 주석 참고).
       // 컨테이너(카드)에는 그만큼의 오른쪽 패딩 여유가 있어야 한다.
       style={{ ...props.style, marginRight: -X_LABEL_RIGHT_OVERFLOW }}
