@@ -23,7 +23,8 @@ type Strings = {
   save: string;
   shareFooter: string;
   shareHeadline: string;
-  invalidInput: string;
+  errorNonNegative: string;
+  errorYears: string;
   savedTitle: string;
   savedBody: string;
   deniedTitle: string;
@@ -51,8 +52,8 @@ export const translations: Record<AppLocale, Strings> = {
     save: '이미지 저장',
     shareFooter: 'Microapp Starter 로 계산',
     shareHeadline: '%{years}년 뒤 %{balance}',
-    invalidInput:
-      '숫자를 확인해 주세요. 원금/적립액/이율은 0 이상, 기간은 1 이상 100 이하의 정수입니다.',
+    errorNonNegative: '0 이상의 숫자를 입력해 주세요.',
+    errorYears: '1 이상 100 이하의 정수를 입력해 주세요.',
     savedTitle: '저장 완료',
     savedBody: '사진 앱에 이미지를 저장했습니다.',
     deniedTitle: '권한 필요',
@@ -78,8 +79,8 @@ export const translations: Record<AppLocale, Strings> = {
     save: 'Save image',
     shareFooter: 'Calculated with Microapp Starter',
     shareHeadline: '%{balance} after %{years} years',
-    invalidInput:
-      'Check the numbers. Principal, contribution and rate must be 0 or more; years must be a whole number from 1 to 100.',
+    errorNonNegative: 'Enter a number that is 0 or more.',
+    errorYears: 'Enter a whole number from 1 to 100.',
     savedTitle: 'Saved',
     savedBody: 'The image was saved to your photo library.',
     deniedTitle: 'Permission needed',
@@ -105,8 +106,8 @@ export const translations: Record<AppLocale, Strings> = {
     save: '画像を保存',
     shareFooter: 'Microapp Starter で計算',
     shareHeadline: '%{years}年後に %{balance}',
-    invalidInput:
-      '数値を確認してください。元金/積立額/年利は 0 以上、期間は 1 以上 100 以下の整数です。',
+    errorNonNegative: '0 以上の数値を入力してください。',
+    errorYears: '1 以上 100 以下の整数を入力してください。',
     savedTitle: '保存しました',
     savedBody: '写真に画像を保存しました。',
     deniedTitle: '権限が必要です',
@@ -132,8 +133,8 @@ export const translations: Record<AppLocale, Strings> = {
     save: 'Bild speichern',
     shareFooter: 'Berechnet mit Microapp Starter',
     shareHeadline: '%{balance} nach %{years} Jahren',
-    invalidInput:
-      'Bitte Zahlen prüfen. Kapital, Einzahlung und Zins müssen 0 oder mehr sein; die Laufzeit eine ganze Zahl von 1 bis 100.',
+    errorNonNegative: 'Bitte eine Zahl ab 0 eingeben.',
+    errorYears: 'Bitte eine ganze Zahl von 1 bis 100 eingeben.',
     savedTitle: 'Gespeichert',
     savedBody: 'Das Bild wurde in der Fotogalerie gespeichert.',
     deniedTitle: 'Berechtigung nötig',
@@ -159,8 +160,8 @@ export const translations: Record<AppLocale, Strings> = {
     save: 'Guardar imagen',
     shareFooter: 'Calculado con Microapp Starter',
     shareHeadline: '%{balance} en %{years} años',
-    invalidInput:
-      'Revisa los números. Capital, aporte y tasa deben ser 0 o más; los años, un entero de 1 a 100.',
+    errorNonNegative: 'Introduce un número igual o mayor que 0.',
+    errorYears: 'Introduce un número entero de 1 a 100.',
     savedTitle: 'Guardado',
     savedBody: 'La imagen se guardó en tu galería.',
     deniedTitle: 'Permiso necesario',
@@ -186,7 +187,8 @@ export const translations: Record<AppLocale, Strings> = {
     save: '保存图片',
     shareFooter: '由 Microapp Starter 计算',
     shareHeadline: '%{years} 年后 %{balance}',
-    invalidInput: '请检查数字。本金/投入/利率需大于等于 0，年限需为 1 到 100 的整数。',
+    errorNonNegative: '请输入大于等于 0 的数字。',
+    errorYears: '请输入 1 到 100 的整数。',
     savedTitle: '已保存',
     savedBody: '图片已保存到相册。',
     deniedTitle: '需要权限',
