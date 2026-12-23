@@ -21,8 +21,11 @@ src/
   lib/            이 앱의 코드. 여기를 갈아끼운다
     branding.ts     앱 고유 값 전부 (이름/색/광고 단위 ID/저장 키 접두사)
     compound.ts     예시 도메인 로직 (복리 계산)
+    inputs.ts       입력 문자열 해석과 표시 (소수/천 단위 구분자)
+    calculator.ts   화면 상태 전이와 차트 데이터 (순수 함수)
     prefs.ts        kit/prefs 로 만든 입력값 저장소
     i18n/           번역 문자열 (ko/en/ja/de/es/zh)
+  components/     이 앱의 화면 부품 (입력란, 결과 요약, 기간 칩)
   app/            expo-router 화면
     index.tsx       예시 화면. kit 모듈 전부를 실제로 호출한다
 ```

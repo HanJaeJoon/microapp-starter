@@ -1,5 +1,6 @@
+// 스타터 예시 화면(복리 계산기). kit 모듈 전체(theme/tokens/ui/chart/currency/prefs/share/ads)를 실제로 호출한다.
 import { getLocales } from 'expo-localization';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Keyboard,
@@ -7,12 +8,16 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
   useColorScheme,
   useWindowDimensions,
 } from 'react-native';
+import Animated, { cubicBezier } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { NumberField } from '@/components/NumberField';
+import { ResultSummary } from '@/components/ResultSummary';
+import { YearChips } from '@/components/YearChips';
 
 import AdBanner from '@/kit/ads/AdBanner';
 import {
@@ -22,7 +27,6 @@ import {
   usePrivacyOptionsRequired,
 } from '@/kit/ads/consent';
 import { ThemedLineChart } from '@/kit/chart/ThemedLineChart';
-import { decimateLabels } from '@/kit/chart/decimateLabels';
 import { formatCurrency, resolveTargetCurrency } from '@/kit/currency';
 import { BrandCard } from '@/kit/share/BrandCard';
 import {
@@ -31,41 +35,84 @@ import {
   shareImage,
   useShareAvailability,
 } from '@/kit/share/capture';
-import { useThemeColors } from '@/kit/theme';
+import { brandTones, useBrandTones, useThemeColors } from '@/kit/theme';
+import { motion, opacity, radius, shadow, space, typography } from '@/kit/tokens';
+import { Button } from '@/kit/ui/Button';
+import { Card } from '@/kit/ui/Card';
 
 import { BRANDING, THEME_OVERRIDES } from '@/lib/branding';
-import { compoundSeries, yearEndPoints, type CompoundResult } from '@/lib/compound';
+import {
+  initCalc,
+  setField,
+  setInputs,
+  yearTickLabels,
+  yearlySeries,
+  type CalcState,
+} from '@/lib/calculator';
 import { appLocale, deviceCurrencyCode, t } from '@/lib/i18n';
-import { parseInputs, type InputError, type InputErrors, type InputField } from '@/lib/inputs';
+import {
+  DEFAULT_INPUTS,
+  formatInputDisplay,
+  isDefaultInputs,
+  type InputField,
+} from '@/lib/inputs';
 import { inputPrefs } from '@/lib/prefs';
+import { useDebounced } from '@/lib/useDebounced';
 
 // 기기 지역 통화로 표기한다. USD 지역이거나 통화를 알 수 없으면 USD.
 const DISPLAY_CURRENCY = resolveTargetCurrency(deviceCurrencyCode) ?? 'USD';
-
-// 차트 x축 라벨이 겹치지 않는 최대 개수
-const MAX_CHART_LABELS = 8;
-
-// 이보다 많으면 점이 서로 겹치고 세로 격자가 빗살처럼 보인다
-const MAX_CHART_DOTS = 24;
+const MONEY_UNIT = moneyUnit();
 
 // 태블릿에서 입력란과 차트가 화면 끝까지 늘어나지 않게 하는 본문 최대 폭
 const MAX_CONTENT_WIDTH = 600;
 
+// 글자 배율로 나눈 폭이 이보다 좁으면 금액 입력란과 공유 버튼을 세로로 쌓고 큰 글자를 한 단계 줄인다
+const NARROW_WIDTH = 360;
+
+// 결과는 live region이라 바로 바꾸면 글자를 칠 때마다 전체 문장을 읽는다
+const ANNOUNCE_DELAY_MS = 1000;
+
+// BrandCard의 기본 폭(360)에서 좌우 패딩(24)을 뺀 내용 폭
+const SHARE_CONTENT_WIDTH = 360 - 24 * 2;
+
 // appLocale은 지역이 빠져 es-MX처럼 점을 쓰는 지역을 구분하지 못하므로 기기 설정을 직접 본다
 const DECIMAL_SEPARATOR = getLocales()[0]?.decimalSeparator === ',' ? ',' : '.';
 
-const ERROR_COLORS = { light: '#B3261E', dark: '#F2B8B5' };
+// 공유 이미지는 다크 모드와 무관하게 같은 색으로 나가야 한다
+const SHARE_TONES = brandTones(BRANDING.brandColor, 'light');
 
-const DEFAULTS = {
-  principal: '10000',
-  monthlyContribution: '300',
-  annualRatePercent: '5',
-  years: '20',
-};
+const EASE_OUT = cubicBezier(...motion.easeOut);
+
+type Inputs = Record<InputField, string>;
 
 export default function Index() {
   const colors = useThemeColors(THEME_OVERRIDES);
-  const { width } = useWindowDimensions();
+  const [savedInputs, setSavedInputs] = useState<Inputs | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    inputPrefs.load().then((saved) => {
+      if (!cancelled) setSavedInputs(saved ?? DEFAULT_INPUTS);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 기본값 결과가 잠깐 보였다가 저장값 결과로 바뀌지 않게, 읽기 전에는 배경만 둔다
+  if (!savedInputs) return <View style={[styles.screen, { backgroundColor: colors.background }]} />;
+  return <Calculator initialInputs={savedInputs} />;
+}
+
+function Calculator({ initialInputs }: { initialInputs: Inputs }) {
+  const colors = useThemeColors(THEME_OVERRIDES);
+  const tones = useBrandTones(BRANDING.brandColor, [
+    colors.card,
+    colors.background,
+    colors.buttonBg,
+  ]);
+  const isDark = useColorScheme() === 'dark';
+  const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const canShare = useShareAvailability();
 
@@ -74,14 +121,9 @@ export default function Index() {
   const consent = useAdsConsentResult();
   const privacyOptionsRequired = usePrivacyOptionsRequired();
 
-  const [principal, setPrincipal] = useState(DEFAULTS.principal);
-  const [monthlyContribution, setMonthlyContribution] = useState(DEFAULTS.monthlyContribution);
-  const [annualRatePercent, setAnnualRatePercent] = useState(DEFAULTS.annualRatePercent);
-  const [years, setYears] = useState(DEFAULTS.years);
-  const [hydrated, setHydrated] = useState(false);
-  const [result, setResult] = useState<CompoundResult | null>(null);
-  const [resultYears, setResultYears] = useState(0);
-  const [errors, setErrors] = useState<InputErrors>({});
+  const [calc, setCalc] = useState(() => initCalc(initialInputs, DECIMAL_SEPARATOR));
+  // 되돌리기로 돌아갈 상태. 오류 중이었어도 그때 보이던 결과까지 돌아오도록 통째로 둔다
+  const [beforeReset, setBeforeReset] = useState<CalcState | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const cardRef = useRef<View>(null);
@@ -90,85 +132,61 @@ export default function Index() {
   const rateRef = useRef<TextInput>(null);
   const yearsRef = useRef<TextInput>(null);
 
-  // 저장된 입력값 복원. setState 가 await 이후에 일어나므로 이펙트 동기 setState 가 아니다.
+  const { inputs, errors, valid, stale, incomplete, overflow } = calc;
+
+  // 지우다 만 값이나 틀린 값을 저장하면 다음 실행의 첫 화면이 오류로 시작한다
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const saved = await inputPrefs.load();
-      if (cancelled) return;
-      if (saved) {
-        setPrincipal(saved.principal);
-        setMonthlyContribution(saved.monthlyContribution);
-        setAnnualRatePercent(saved.annualRatePercent);
-        setYears(saved.years);
-      }
-      setHydrated(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    if (!stale) inputPrefs.save(inputs);
+  }, [inputs, stale]);
 
-  // 입력값 저장. 복원 완료 전에는 기본값으로 덮어쓰지 않는다.
-  useEffect(() => {
-    if (!hydrated) return;
-    inputPrefs.save({ principal, monthlyContribution, annualRatePercent, years });
-  }, [hydrated, principal, monthlyContribution, annualRatePercent, years]);
+  const changeField = (field: InputField) => (text: string) => {
+    setBeforeReset(null);
+    setCalc((prev) => setField(prev, field, text, DECIMAL_SEPARATOR));
+  };
 
-  const calculate = useCallback(() => {
-    const parsed = parseInputs(
-      { principal, monthlyContribution, annualRatePercent, years },
-      DECIMAL_SEPARATOR
-    );
-    if (!parsed.ok) {
-      setErrors(parsed.errors);
-      const firstInvalidRef = parsed.errors.principal
-        ? principalRef
-        : parsed.errors.monthlyContribution
-          ? monthlyRef
-          : parsed.errors.annualRatePercent
-            ? rateRef
-            : yearsRef;
-      firstInvalidRef.current?.focus();
-      return;
-    }
-    setErrors({});
-    setResult(compoundSeries(parsed.values));
-    setResultYears(parsed.values.years);
-    Keyboard.dismiss();
-  }, [principal, monthlyContribution, annualRatePercent, years]);
+  const reset = () => {
+    setBeforeReset(calc);
+    setCalc(setInputs(calc, DEFAULT_INPUTS, DECIMAL_SEPARATOR));
+  };
 
-  const clearError = (field: InputField) => setErrors((prev) => ({ ...prev, [field]: undefined }));
+  const undoReset = (previous: CalcState) => {
+    setBeforeReset(null);
+    setCalc(previous);
+  };
 
-  const chart = useMemo(() => {
-    if (!result) return null;
-    const points = yearEndPoints(result);
-    if (points.length < 2) return null;
-    return {
-      labels: decimateLabels(
-        points.map((p) => String(p.month / 12)),
-        MAX_CHART_LABELS
-      ),
-      values: points.map((p) => p.balance),
-    };
-  }, [result]);
-  const denseChart = chart !== null && chart.values.length > MAX_CHART_DOTS;
+  const narrow = width / fontScale < NARROW_WIDTH;
+  const contentWidth = Math.min(width - space.lg * 2, MAX_CONTENT_WIDTH);
+  const moneyFieldStyle = narrow ? styles.fieldFull : styles.fieldHalf;
 
-  const money = useCallback(
-    (amount: number) => formatCurrency(amount, appLocale, DISPLAY_CURRENCY),
-    []
+  // 결과가 입력과 맞지 않는 이유. 값을 지우고 새로 쓰는 중에는 깜빡이지 않게 띄우지 않는다
+  const problem = overflow ? t('heroOverflow') : stale && !incomplete ? t('heroStale') : null;
+  const heroLabel = t('heroLabel', { years: valid?.values.years });
+  const emptyText = overflow ? t('heroOverflow') : t('heroEmpty');
+  const heroAccessibilityLabel = useDebounced(
+    !valid
+      ? emptyText
+      : (problem ??
+          [
+            heroLabel,
+            money(valid.result.finalBalance),
+            `${t('totalContributed')} ${money(valid.result.totalContributed)}`,
+            `${t('totalInterest')} ${money(valid.result.totalInterest)}`,
+          ].join(', ')),
+    ANNOUNCE_DELAY_MS
   );
 
-  const onShare = useCallback(async () => {
+  const points = valid ? yearlySeries(valid) : [];
+
+  const onShare = async () => {
     try {
       const uri = await captureCard(cardRef);
       await shareImage(uri);
     } catch {
       Alert.alert(t('shareFailTitle'), t('shareFailBody'), [{ text: t('ok') }]);
     }
-  }, []);
+  };
 
-  const onSave = useCallback(async () => {
+  const onSave = async () => {
     try {
       const uri = await captureCard(cardRef);
       // kit 은 'saved' | 'denied' 만 돌려준다. 안내 문구는 앱이 번역해 띄운다.
@@ -181,7 +199,7 @@ export default function Index() {
     } catch {
       Alert.alert(t('shareFailTitle'), t('shareFailBody'), [{ text: t('ok') }]);
     }
-  }, []);
+  };
 
   // 연타하면 캡처와 공유 시트가 겹쳐 뜨므로 하나가 끝날 때까지 두 버튼을 잠근다.
   // try/finally 문은 React Compiler가 최적화를 건너뛰므로 Promise의 finally를 쓴다.
@@ -194,160 +212,201 @@ export default function Index() {
     <ScrollView
       style={{ backgroundColor: colors.background }}
       // 하단 인셋은 _layout이 처리하지 않아 스크롤 끝이 내비게이션 바에 가린다
-      contentContainerStyle={[styles.content, { paddingBottom: 32 + insets.bottom }]}
+      contentContainerStyle={[styles.content, { paddingBottom: space.xxl + insets.bottom }]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
       <View style={styles.column}>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-          {t('title')}
-        </Text>
-        <Text style={[styles.subtitle, { color: colors.subtext }]}>{t('subtitle')}</Text>
-
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <NumberField
-            ref={principalRef}
-            label={t('principalLabel')}
-            value={principal}
-            onChangeText={(text) => {
-              setPrincipal(text);
-              clearError('principal');
-            }}
-            error={errors.principal}
-            returnKeyType="next"
-            onSubmitEditing={() => monthlyRef.current?.focus()}
-            colors={colors}
-          />
-          <NumberField
-            ref={monthlyRef}
-            label={t('monthlyLabel')}
-            value={monthlyContribution}
-            onChangeText={(text) => {
-              setMonthlyContribution(text);
-              clearError('monthlyContribution');
-            }}
-            error={errors.monthlyContribution}
-            returnKeyType="next"
-            onSubmitEditing={() => rateRef.current?.focus()}
-            colors={colors}
-          />
-          <NumberField
-            ref={rateRef}
-            label={t('rateLabel')}
-            value={annualRatePercent}
-            onChangeText={(text) => {
-              setAnnualRatePercent(text);
-              clearError('annualRatePercent');
-            }}
-            error={errors.annualRatePercent}
-            returnKeyType="next"
-            onSubmitEditing={() => yearsRef.current?.focus()}
-            colors={colors}
-          />
-          <NumberField
-            ref={yearsRef}
-            label={t('yearsLabel')}
-            value={years}
-            onChangeText={(text) => {
-              setYears(text);
-              clearError('years');
-            }}
-            error={errors.years}
-            returnKeyType="done"
-            onSubmitEditing={calculate}
-            colors={colors}
-          />
-
-          <TouchableOpacity
-            style={[styles.button, { backgroundColor: BRANDING.brandColor }]}
-            onPress={calculate}
-            accessibilityRole="button"
+        <View style={styles.heading}>
+          <Text
+            accessibilityRole="header"
+            style={[typography.headline, narrow && styles.titleNarrow, { color: colors.text }]}
           >
-            <Text style={styles.buttonText}>{t('calculate')}</Text>
-          </TouchableOpacity>
+            {t('title')}
+          </Text>
+          <Text style={[typography.label, { color: colors.subtext }]}>{t('subtitle')}</Text>
         </View>
 
-        {result && (
-          <View
-            accessibilityLiveRegion="polite"
-            style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
+        <View
+          accessible
+          accessibilityLabel={heroAccessibilityLabel}
+          accessibilityLiveRegion="polite"
+          style={[styles.hero, { backgroundColor: tones.primary }, !isDark && styles.heroShadow]}
+        >
+          {valid ? (
+            <ResultSummary
+              label={problem ?? heroLabel}
+              result={valid.result}
+              money={money}
+              tones={tones}
+              width={contentWidth - space.lg * 2}
+              amountSize={narrow ? 30 : undefined}
+              dimmed={problem !== null}
+            />
+          ) : (
+            <Text style={[typography.body, { color: tones.onPrimary }]}>{emptyText}</Text>
+          )}
+        </View>
+
+        <Card colors={colors}>
+          <View style={styles.fields}>
+            <NumberField
+              ref={principalRef}
+              label={t('principalLabel')}
+              value={inputs.principal}
+              formatValue={formatMoneyInput}
+              onChangeText={changeField('principal')}
+              error={errors.principal}
+              {...MONEY_UNIT}
+              unitLabel={DISPLAY_CURRENCY}
+              returnKeyType="next"
+              onSubmitEditing={() => monthlyRef.current?.focus()}
+              colors={colors}
+              tones={tones}
+              style={moneyFieldStyle}
+            />
+            <NumberField
+              ref={monthlyRef}
+              label={t('monthlyLabel')}
+              value={inputs.monthlyContribution}
+              formatValue={formatMoneyInput}
+              onChangeText={changeField('monthlyContribution')}
+              error={errors.monthlyContribution}
+              {...MONEY_UNIT}
+              unitLabel={DISPLAY_CURRENCY}
+              returnKeyType="next"
+              onSubmitEditing={() => rateRef.current?.focus()}
+              colors={colors}
+              tones={tones}
+              style={moneyFieldStyle}
+            />
+            <NumberField
+              ref={rateRef}
+              label={t('rateLabel')}
+              value={inputs.annualRatePercent}
+              onChangeText={changeField('annualRatePercent')}
+              error={errors.annualRatePercent}
+              suffix="%"
+              returnKeyType="next"
+              onSubmitEditing={() => yearsRef.current?.focus()}
+              colors={colors}
+              tones={tones}
+              style={styles.fieldHalf}
+            />
+            <NumberField
+              ref={yearsRef}
+              label={t('yearsLabel')}
+              value={inputs.years}
+              onChangeText={changeField('years')}
+              error={errors.years}
+              suffix={t('yearsUnit')}
+              unitLabel={t('yearsUnitLong')}
+              returnKeyType="done"
+              onSubmitEditing={() => Keyboard.dismiss()}
+              colors={colors}
+              tones={tones}
+              style={styles.fieldHalf}
+            />
+          </View>
+          <YearChips
+            value={inputs.years}
+            onSelect={changeField('years')}
+            colors={colors}
+            tones={tones}
+          />
+          {(beforeReset || !isDefaultInputs(inputs)) && (
+            <Button
+              title={beforeReset ? t('undo') : t('reset')}
+              variant="text"
+              tones={tones}
+              onPress={() => (beforeReset ? undoReset(beforeReset) : reset())}
+              style={styles.resetButton}
+            />
+          )}
+        </Card>
+
+        {valid && (
+          <Animated.View
+            style={{
+              opacity: problem ? opacity.dimmed : 1,
+              transitionProperty: 'opacity',
+              transitionDuration: motion.base,
+              transitionTimingFunction: EASE_OUT,
+            }}
           >
-            <SummaryRow
-              label={t('finalBalance')}
-              value={money(result.finalBalance)}
-              colors={colors}
-              emphasis
-            />
-            <SummaryRow
-              label={t('totalContributed')}
-              value={money(result.totalContributed)}
-              colors={colors}
-            />
-            <SummaryRow
-              label={t('totalInterest')}
-              value={money(result.totalInterest)}
-              colors={colors}
-            />
-          </View>
-        )}
-
-        {chart && (
-          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text accessibilityRole="header" style={[styles.cardTitle, { color: colors.text }]}>
-              {t('chartTitle')}
-            </Text>
-            {/*
-              yAxisSuffix 는 y축(금액)에 붙는다. x축 단위(년)를 여기 주면
-              "50436.5년" 처럼 금액 뒤에 년이 붙는다. x축 단위는 카드 제목으로 알린다.
-            */}
-            <View accessible accessibilityRole="image" accessibilityLabel={t('chartTitle')}>
-              <ThemedLineChart
-                labels={chart.labels}
-                values={chart.values}
-                width={Math.max(Math.min(width - 32, MAX_CONTENT_WIDTH) - 32, 240)}
-                decimalPlaces={0}
-                locale={appLocale}
-                brandColor={BRANDING.brandColor}
-                colors={colors}
-                style={styles.chart}
-                hideDots={denseChart}
-                hideVerticalLines={denseChart}
-                straight={denseChart}
-              />
-            </View>
-          </View>
-        )}
-
-        {result && (
-          <View style={styles.shareRow}>
-            {canShare && (
-              <TouchableOpacity
-                style={[
-                  styles.secondaryButton,
-                  { borderColor: colors.border, backgroundColor: colors.buttonBg },
-                  exporting && styles.buttonDisabled,
-                ]}
-                onPress={() => runExport(onShare)}
-                disabled={exporting}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: exporting }}
+            <Card colors={colors}>
+              <View style={styles.chartHeader}>
+                <Text accessibilityRole="header" style={[typography.title, { color: colors.text }]}>
+                  {t('chartTitle')}
+                </Text>
+                <View style={styles.legend}>
+                  <LegendItem
+                    label={t('chartBalance')}
+                    color={BRANDING.brandColor}
+                    textColor={colors.subtext}
+                  />
+                  <LegendItem
+                    label={t('totalContributed')}
+                    color={colors.faint}
+                    dashed
+                    textColor={colors.subtext}
+                  />
+                </View>
+              </View>
+              {/*
+                yAxisSuffix 는 y축(금액)에 붙는다. x축 단위(년)를 여기 주면
+                "50436.5년" 처럼 금액 뒤에 년이 붙는다. x축 단위는 카드 제목으로 알린다.
+              */}
+              <View
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={
+                  problem ??
+                  `${t('chartBalance')} ${money(valid.result.finalBalance)}, ${t('totalContributed')} ${money(valid.result.totalContributed)}`
+                }
               >
-                <Text style={[styles.secondaryButtonText, { color: colors.text }]}>{t('share')}</Text>
-              </TouchableOpacity>
+                <ThemedLineChart
+                  labels={yearTickLabels(valid.values.years)}
+                  values={points.map((p) => p.balance)}
+                  extraSeries={[
+                    { values: points.map((p) => p.contributed), color: colors.faint, dashed: true },
+                  ]}
+                  width={Math.max(contentWidth - space.lg * 2, 240)}
+                  decimalPlaces={0}
+                  locale={appLocale}
+                  brandColor={BRANDING.brandColor}
+                  colors={colors}
+                  style={styles.chart}
+                  hideDots
+                  hideVerticalLines
+                  // 점 없는 곡선 보간은 연도마다 물결친다
+                  straight
+                  fromZero
+                />
+              </View>
+            </Card>
+          </Animated.View>
+        )}
+
+        {valid && (
+          <View style={[styles.shareRow, narrow && styles.shareColumn]}>
+            {canShare && (
+              <Button
+                title={t('share')}
+                tones={tones}
+                disabled={exporting || stale}
+                onPress={() => runExport(onShare)}
+                style={!narrow && styles.shareButton}
+              />
             )}
-            <TouchableOpacity
-              style={[
-                styles.secondaryButton,
-                { borderColor: colors.border, backgroundColor: colors.buttonBg },
-                exporting && styles.buttonDisabled,
-              ]}
+            <Button
+              title={t('save')}
+              variant={canShare ? 'tonal' : 'filled'}
+              tones={tones}
+              disabled={exporting || stale}
               onPress={() => runExport(onSave)}
-              disabled={exporting}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: exporting }}
-            >
-              <Text style={[styles.secondaryButtonText, { color: colors.text }]}>{t('save')}</Text>
-            </TouchableOpacity>
+              style={!narrow && styles.shareButton}
+            />
           </View>
         )}
 
@@ -356,15 +415,13 @@ export default function Index() {
           그 외 지역에서는 privacyOptionsRequirementStatus 가 NOT_REQUIRED 라 숨는다.
         */}
         {privacyOptionsRequired && (
-          <TouchableOpacity
-            style={styles.privacyButton}
+          <Button
+            title={t('privacyOptions')}
+            variant="text"
+            tones={tones}
             onPress={() => showPrivacyOptions()}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.privacyButtonText, { color: colors.subtext }]}>
-              {t('privacyOptions')}
-            </Text>
-          </TouchableOpacity>
+            style={styles.privacyButton}
+          />
         )}
       </View>
 
@@ -375,245 +432,185 @@ export default function Index() {
       />
 
       {/* 공유 카드는 화면 밖에 렌더링해 두고 캡처한다 */}
-      <View
-        style={styles.offscreen}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <BrandCard
-          ref={cardRef}
-          brandColor={BRANDING.brandColor}
-          appName={BRANDING.appName}
-          footerText={t('shareFooter')}
+      {valid && (
+        <View
+          style={styles.offscreen}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <Text style={styles.cardHeadline}>
-            {t('shareHeadline', {
-              years: resultYears,
-              balance: money(result?.finalBalance ?? 0),
-            })}
-          </Text>
-          <Text style={styles.cardSub}>
-            {t('totalInterest')} {money(result?.totalInterest ?? 0)}
-          </Text>
-        </BrandCard>
-      </View>
+          <BrandCard
+            ref={cardRef}
+            brandColor={SHARE_TONES.primary}
+            appName={BRANDING.appName}
+            footerText={t('shareFooter')}
+          >
+            <View style={styles.shareSummary}>
+              <ResultSummary
+                label={heroLabel}
+                result={valid.result}
+                money={money}
+                tones={SHARE_TONES}
+                width={SHARE_CONTENT_WIDTH}
+              />
+            </View>
+          </BrandCard>
+        </View>
+      )}
     </ScrollView>
   );
 }
 
-// props.ref로 읽으면 React Compiler가 렌더 중 ref 접근으로 보고 컴파일을 포기하므로 따로 꺼낸다
-function NumberField({
-  ref,
-  ...props
+function LegendItem({
+  label,
+  color,
+  dashed = false,
+  textColor,
 }: {
-  ref: Ref<TextInput>;
   label: string;
-  value: string;
-  onChangeText: (value: string) => void;
-  error?: InputError;
-  returnKeyType: 'next' | 'done';
-  onSubmitEditing: () => void;
-  colors: { text: string; subtext: string; border: string; background: string; faint: string };
+  color: string;
+  dashed?: boolean;
+  textColor: string;
 }) {
-  const labelId = useId();
-  const [focused, setFocused] = useState(false);
-  const errorColor = useColorScheme() === 'dark' ? ERROR_COLORS.dark : ERROR_COLORS.light;
-  const errorText =
-    props.error && t(props.error === 'years' ? 'errorYears' : 'errorNonNegative');
   return (
-    <View style={styles.field}>
-      <Text nativeID={labelId} style={[styles.label, { color: props.colors.subtext }]}>
-        {props.label}
-      </Text>
-      <TextInput
-        ref={ref}
-        style={[
-          styles.input,
-          {
-            color: props.colors.text,
-            borderColor: errorText
-              ? errorColor
-              : focused
-                ? BRANDING.brandColor
-                : props.colors.faint,
-            backgroundColor: props.colors.background,
-          },
-        ]}
-        value={props.value}
-        onChangeText={props.onChangeText}
-        keyboardType="decimal-pad"
-        inputMode="decimal"
-        returnKeyType={props.returnKeyType}
-        // 기본값은 제출 뒤 blur라 다음 입력란이나 오류 필드로 옮긴 포커스가 풀린다
-        submitBehavior="submit"
-        onSubmitEditing={props.onSubmitEditing}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        // accessibilityLabel을 주면 TalkBack이 입력값 대신 라벨만 읽는다
-        accessibilityLabelledBy={labelId}
-        accessibilityHint={errorText}
-      />
-      {errorText && (
-        <Text accessibilityLiveRegion="polite" style={[styles.errorText, { color: errorColor }]}>
-          {errorText}
-        </Text>
-      )}
+    <View style={styles.legendItem}>
+      <View style={styles.legendLine}>
+        <View style={[styles.legendStroke, { backgroundColor: color }]} />
+        {dashed && <View style={[styles.legendStroke, { backgroundColor: color }]} />}
+      </View>
+      <Text style={[typography.caption, { color: textColor }]}>{label}</Text>
     </View>
   );
 }
 
-function SummaryRow(props: {
-  label: string;
-  value: string;
-  colors: { text: string; subtext: string };
-  emphasis?: boolean;
-}) {
-  return (
-    <View accessible style={styles.summaryRow}>
-      <Text style={[styles.summaryLabel, { color: props.colors.subtext }]}>{props.label}</Text>
-      <Text
-        style={[
-          styles.summaryValue,
-          { color: props.colors.text },
-          props.emphasis && styles.summaryValueEmphasis,
-        ]}
-      >
-        {props.value}
-      </Text>
-    </View>
-  );
+function money(amount: number): string {
+  return formatCurrency(amount, appLocale, DISPLAY_CURRENCY);
+}
+
+function formatMoneyInput(raw: string): string {
+  return formatInputDisplay(raw, DECIMAL_SEPARATOR);
+}
+
+/** 금액 입력란의 통화 기호. 그 언어의 금액 표기에서 기호가 놓이는 쪽에 붙인다. */
+function moneyUnit(): { prefix: string } | { suffix: string } {
+  try {
+    const parts = new Intl.NumberFormat(appLocale, {
+      style: 'currency',
+      currency: DISPLAY_CURRENCY,
+    }).formatToParts(0);
+    const currencyAt = parts.findIndex((part) => part.type === 'currency');
+    const symbol = parts[currencyAt].value;
+    return currencyAt > parts.findIndex((part) => part.type === 'integer')
+      ? { suffix: symbol }
+      : { prefix: symbol };
+  } catch {
+    // Hermes의 Intl 구현에 formatToParts가 없으면 통화 코드로 대신한다
+    return { prefix: DISPLAY_CURRENCY };
+  }
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   content: {
-    padding: 16,
-    gap: 12,
+    padding: space.lg,
+    gap: space.lg,
   },
   // 광고 배너는 화면 폭으로 그려지므로 최대 폭은 content가 아니라 본문에만 준다
   column: {
     width: '100%',
     maxWidth: MAX_CONTENT_WIDTH,
     alignSelf: 'center',
-    gap: 12,
+    gap: space.lg,
   },
-  title: {
+  heading: {
+    gap: space.xs,
+  },
+  titleNarrow: {
     fontSize: 24,
-    fontWeight: 'bold',
+    lineHeight: 32,
   },
-  subtitle: {
-    fontSize: 13,
-    marginBottom: 4,
+  // 가로는 아래 카드와 글자 축을 맞추고, 세로만 큰 금액이 답답하지 않게 lg와 xl 사이로 넓힌다
+  hero: {
+    paddingHorizontal: space.lg,
+    paddingVertical: 20,
+    borderRadius: radius.xl,
+    borderCurve: 'continuous',
   },
-  card: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-    gap: 12,
+  heroShadow: {
+    boxShadow: shadow.raised,
   },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  field: {
-    gap: 6,
-  },
-  label: {
-    fontSize: 13,
-  },
-  errorText: {
-    fontSize: 13,
-  },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  button: {
-    minHeight: 48,
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  summaryRow: {
+  fields: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    columnGap: 12,
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
+    columnGap: space.md,
+    rowGap: space.lg,
   },
-  summaryLabel: {
-    fontSize: 14,
-  },
-  summaryValue: {
+  // 50%로 주면 열 간격 때문에 한 줄에 둘이 들어가지 않는다. 남는 폭은 flexGrow가 똑같이 나눈다
+  fieldHalf: {
     flexGrow: 1,
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'right',
-    fontVariant: ['tabular-nums'],
+    flexBasis: '40%',
   },
-  summaryValueEmphasis: {
-    fontSize: 22,
-    fontWeight: 'bold',
+  fieldFull: {
+    flexBasis: '100%',
   },
+  // text 버튼의 안쪽 여백만큼 당겨 글자 끝을 입력란 오른쪽 끝에 맞춘다
+  resetButton: {
+    alignSelf: 'flex-end',
+    marginRight: -space.md,
+  },
+  chartHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: space.md,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  // 조각이 하나면 실선, 둘이면 점선이다. 6과 4는 ThemedLineChart의 점선 간격과 같다
+  legendLine: {
+    flexDirection: 'row',
+    gap: 4,
+    width: 16,
+  },
+  legendStroke: {
+    flex: 1,
+    height: 2,
+  },
+  // chart-kit이 y축 라벨 왼쪽에 남기는 여백을 줄여 카드 제목과 줄을 맞춘다
   chart: {
-    borderRadius: 8,
-    marginLeft: -8,
+    marginLeft: -space.sm,
   },
   shareRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: space.md,
   },
-  secondaryButton: {
+  shareColumn: {
+    flexDirection: 'column',
+  },
+  shareButton: {
     flex: 1,
-    minHeight: 48,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  secondaryButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
   privacyButton: {
     alignSelf: 'center',
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  privacyButtonText: {
-    fontSize: 13,
-    textDecorationLine: 'underline',
   },
   offscreen: {
     position: 'absolute',
     left: -9999,
     top: 0,
   },
-  cardHeadline: {
-    color: '#fff',
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 8,
-  },
-  cardSub: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 14,
-    marginBottom: 20,
+  shareSummary: {
+    marginBottom: space.xl,
   },
 });
