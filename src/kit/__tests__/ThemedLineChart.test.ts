@@ -1,4 +1,4 @@
-import { assertLegendLength, hexToRgba } from '../chart/ThemedLineChart';
+import { assertLegendLength, hexToRgba, yLabelAreaWidth } from '../chart/ThemedLineChart';
 
 describe('assertLegendLength', () => {
   it('legend 가 없으면 통과한다', () => {
@@ -20,6 +20,22 @@ describe('assertLegendLength', () => {
     expect(() => assertLegendLength(['a', 'b', 'c'], 1)).toThrow(
       'ThemedLineChart: legend length exceeds dataset count',
     );
+  });
+});
+
+describe('yLabelAreaWidth', () => {
+  it('짧은 라벨은 chart-kit 기본값 64를 쓴다', () => {
+    expect(yLabelAreaWidth('', 300)).toBe(64);
+    expect(yLabelAreaWidth('50,000', 300)).toBe(64);
+  });
+
+  it('긴 라벨은 글자 수만큼 넓힌다', () => {
+    expect(yLabelAreaWidth('10,000,000', 300)).toBe(86);
+  });
+
+  it('차트 폭의 40%를 넘기지 않지만 기본값보다 좁아지지도 않는다', () => {
+    expect(yLabelAreaWidth('9'.repeat(300), 300)).toBe(120);
+    expect(yLabelAreaWidth('9'.repeat(300), 100)).toBe(64);
   });
 });
 

@@ -35,15 +35,15 @@
 <ThemedLineChart labels={labels} values={values} decimalPlaces={0} locale={appLocale} ... />
 ```
 
-`fromZero`는 Y축을 0부터 그린다. `extraSeries` 항목에 `dashed: true`를 주면 그 계열만 점선이라
-색을 구분하기 어려워도 계열을 알아볼 수 있다.
+`fromZero`는 Y축을 0부터 그린다. `roundYAxis`를 같이 주면 눈금이 둥근 값(0 / 50,000 / 100,000)이 된다(값이 모두 0 이상일 때만, `chart/niceAxis.ts`).
+`extraSeries` 항목에 `dashed: true`를 주면 그 계열만 점선이라 색을 구분하기 어려워도 계열을 알아볼 수 있다.
 
 ### 다른 앱에 역전파할 때 (loan-calculator, brick-rogue, poker-defense 의 kit/chart)
 
-1. `chart/yAxisDecimalPlaces.ts` 와 테스트 `__tests__/yAxisDecimalPlaces.test.ts` 를 복사하고,
+1. `chart/yAxisDecimalPlaces.ts`, `chart/niceAxis.ts`와 테스트 `__tests__/yAxisDecimalPlaces.test.ts`, `__tests__/niceAxis.test.ts`를 복사하고,
    `currency.ts` 에 `formatDecimal` 이 없으면 함수와 `currency.test.ts` 의 해당 describe 를 가져온다
-2. `ThemedLineChart.tsx` 에 `locale` prop, `formatYLabel`, `decimalPlaces` 기본값 계산 세 군데를
-   이 파일과 같게 넣는다. 그 앱 고유 기능(extraSeries 등)은 그대로 둔다
+2. `ThemedLineChart.tsx`에 `locale`/`roundYAxis` prop, `formatYLabel`, `decimalPlaces` 기본값, 축(`niceAxisMax`)과
+   라벨 자리(`yLabelAreaWidth`) 계산을 이 파일과 같게 넣는다. 그 앱 고유 기능(extraSeries 등)은 그대로 둔다
 3. 차트를 쓰는 화면에서 `locale={appLocale}` 을 넘긴다. 천 단위 구분자가 붙어 라벨이 넓어지므로
    큰 금액 차트는 de/es 로 바꿔 Y축이 잘리지 않는지 눈으로 본다
 
