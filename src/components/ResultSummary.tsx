@@ -6,7 +6,7 @@ import { motion, opacity, radius, space, tabularNums, typography } from '@/kit/t
 
 import { contributedPercent } from '@/lib/calculator';
 import type { CompoundResult } from '@/lib/compound';
-import { t } from '@/lib/i18n';
+import { appLocale, t } from '@/lib/i18n';
 
 const EASE_OUT = cubicBezier(...motion.easeOut);
 
@@ -16,6 +16,8 @@ const INTEREST_OPACITY = 0.5;
 // 굵은 tabular 숫자 한 글자의 폭은 글자 크기의 약 0.6배다
 const DIGIT_WIDTH_RATIO = 0.6;
 const MIN_AMOUNT_SCALE = 0.6;
+
+const PERCENT = new Intl.NumberFormat(appLocale, { style: 'percent', maximumFractionDigits: 0 });
 
 /** 결과 라벨, 금액, 원금/이자 비율. `tones.primary` 배경 위에 그린다(화면 히어로와 공유 카드 공용). */
 export function ResultSummary({
@@ -84,14 +86,15 @@ export function ResultSummary({
             />
           )}
         </View>
+        {/* 퍼센트만 다음 줄에 남지 않게 줄바꿈 없는 공백으로 앞 단어에 묶는다 */}
         <View style={styles.stats}>
           <Stat
-            label={`${t('totalContributed')} ${contributedRounded}%`}
+            label={`${t('totalContributed')}\u00A0${PERCENT.format(contributedRounded / 100)}`}
             value={money(result.totalContributed)}
             color={color}
           />
           <Stat
-            label={`${t('totalInterest')} ${interestRounded}%`}
+            label={`${t('totalInterest')}\u00A0${PERCENT.format(interestRounded / 100)}`}
             value={money(result.totalInterest)}
             color={color}
             dotOpacity={INTEREST_OPACITY}
