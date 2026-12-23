@@ -59,6 +59,7 @@ export function NumberField({
   const errorText = error && t(error === 'years' ? 'errorYears' : 'errorNonNegative');
   // 값을 지우고 새로 쓰는 동안에는 화면에 오류를 띄우지 않는다
   const showError = error !== undefined && !(focused && value.trim() === '');
+  const borderColor = showError ? status.error : focused ? BRANDING.brandColor : colors.faint;
 
   return (
     <View style={style}>
@@ -81,10 +82,10 @@ export function NumberField({
         style={[
           styles.box,
           {
-            backgroundColor: colors.background,
-            borderColor: showError ? status.error : focused ? BRANDING.brandColor : colors.faint,
-            // 테두리 색만 바뀌면 포커스를 알아보기 어렵다
-            boxShadow: focused ? `0 0 0 3px ${tones.container}` : undefined,
+            backgroundColor: colors.card,
+            borderColor,
+            // 테두리 색만 바뀌면 포커스를 알아보기 어려워, 레이아웃에 영향이 없는 그림자로 두 배 두껍게 보이게 한다
+            boxShadow: focused ? `0 0 0 1.5px ${borderColor}` : undefined,
           },
         ]}
       >

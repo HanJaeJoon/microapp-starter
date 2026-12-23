@@ -39,8 +39,9 @@ export function YearChips({
               style={[
                 styles.pill,
                 {
-                  backgroundColor: selected ? tones.primary : colors.buttonBg,
-                  transitionProperty: 'backgroundColor',
+                  backgroundColor: selected ? tones.primary : colors.card,
+                  borderColor: selected ? tones.primary : colors.border,
+                  transitionProperty: ['backgroundColor', 'borderColor'],
                   transitionDuration: motion.base,
                   transitionTimingFunction: EASE_OUT,
                 },
@@ -82,6 +83,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
     borderRadius: radius.full,
   },
 });

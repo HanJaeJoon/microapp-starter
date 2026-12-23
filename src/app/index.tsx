@@ -9,7 +9,6 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
   useWindowDimensions,
 } from 'react-native';
 import Animated, { cubicBezier } from 'react-native-reanimated';
@@ -36,7 +35,7 @@ import {
   useShareAvailability,
 } from '@/kit/share/capture';
 import { brandTones, useBrandTones, useThemeColors } from '@/kit/theme';
-import { motion, opacity, radius, shadow, space, typography } from '@/kit/tokens';
+import { motion, opacity, radius, space, typography } from '@/kit/tokens';
 import { Button } from '@/kit/ui/Button';
 import { Card } from '@/kit/ui/Card';
 
@@ -111,7 +110,6 @@ function Calculator({ initialInputs }: { initialInputs: Inputs }) {
     colors.background,
     colors.buttonBg,
   ]);
-  const isDark = useColorScheme() === 'dark';
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const canShare = useShareAvailability();
@@ -217,21 +215,18 @@ function Calculator({ initialInputs }: { initialInputs: Inputs }) {
       keyboardDismissMode="on-drag"
     >
       <View style={styles.column}>
-        <View style={styles.heading}>
-          <Text
-            accessibilityRole="header"
-            style={[typography.headline, narrow && styles.titleNarrow, { color: colors.text }]}
-          >
-            {t('title')}
-          </Text>
-          <Text style={[typography.label, { color: colors.subtext }]}>{t('subtitle')}</Text>
-        </View>
+        <Text
+          accessibilityRole="header"
+          style={[typography.headline, narrow && styles.titleNarrow, { color: colors.text }]}
+        >
+          {t('title')}
+        </Text>
 
         <View
           accessible
           accessibilityLabel={heroAccessibilityLabel}
           accessibilityLiveRegion="polite"
-          style={[styles.hero, { backgroundColor: tones.primary }, !isDark && styles.heroShadow]}
+          style={[styles.hero, { backgroundColor: tones.primary }]}
         >
           {valid ? (
             <ResultSummary
@@ -248,7 +243,7 @@ function Calculator({ initialInputs }: { initialInputs: Inputs }) {
           )}
         </View>
 
-        <Card colors={colors}>
+        <View style={styles.inputs}>
           <View style={styles.fields}>
             <NumberField
               ref={principalRef}
@@ -323,7 +318,7 @@ function Calculator({ initialInputs }: { initialInputs: Inputs }) {
               style={styles.resetButton}
             />
           )}
-        </Card>
+        </View>
 
         {valid && (
           <Animated.View
@@ -382,6 +377,7 @@ function Calculator({ initialInputs }: { initialInputs: Inputs }) {
                   // 점 없는 곡선 보간은 연도마다 물결친다
                   straight
                   fromZero
+                  roundYAxis
                 />
               </View>
             </Card>
@@ -443,7 +439,11 @@ function Calculator({ initialInputs }: { initialInputs: Inputs }) {
             ref={cardRef}
             brandColor={SHARE_TONES.primary}
             appName={BRANDING.appName}
-            footerText={t('shareFooter')}
+            footerText={t('shareFooter', {
+              principal: money(valid.values.principal),
+              monthly: money(valid.values.monthlyContribution),
+              rate: String(valid.values.annualRatePercent).replace('.', DECIMAL_SEPARATOR),
+            })}
           >
             <View style={styles.shareSummary}>
               <ResultSummary
@@ -515,17 +515,14 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: space.lg,
-    gap: space.lg,
+    gap: space.xl,
   },
   // 광고 배너는 화면 폭으로 그려지므로 최대 폭은 content가 아니라 본문에만 준다
   column: {
     width: '100%',
     maxWidth: MAX_CONTENT_WIDTH,
     alignSelf: 'center',
-    gap: space.lg,
-  },
-  heading: {
-    gap: space.xs,
+    gap: space.xl,
   },
   titleNarrow: {
     fontSize: 24,
@@ -538,8 +535,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderCurve: 'continuous',
   },
-  heroShadow: {
-    boxShadow: shadow.raised,
+  inputs: {
+    gap: space.md,
   },
   fields: {
     flexDirection: 'row',
@@ -555,10 +552,11 @@ const styles = StyleSheet.create({
   fieldFull: {
     flexBasis: '100%',
   },
-  // text 버튼의 안쪽 여백만큼 당겨 글자 끝을 입력란 오른쪽 끝에 맞춘다
+  // text 버튼의 안쪽 여백만큼 당겨 글자 끝을 입력란 오른쪽 끝에 맞추고, 위아래가 빈 띠로 보이지 않게 한다
   resetButton: {
     alignSelf: 'flex-end',
     marginRight: -space.md,
+    marginVertical: -space.sm,
   },
   chartHeader: {
     flexDirection: 'row',
