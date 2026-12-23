@@ -12,7 +12,11 @@
 
 - `i18n/` - 로케일 감지와 i18n 인스턴스 생성
 - `currency.ts` - 통화 포맷(`formatCurrency`), 로케일 소수 표기(`formatDecimal`), 환산 대상 통화 판정
-- `theme.ts` - 라이트/다크 팔레트
+- `theme.ts` - 라이트/다크 팔레트, 브랜드 색 하나에서 글자 대비 4.5:1이 보장된 톤을 만드는
+  `brandTones`/`useBrandTones`, 오류 색 `useStatusColors`, 대비 계산 `contrastRatio`
+- `tokens.ts` - 간격 `space`, 모서리 `radius`, 높이/터치 타깃 `size`, 타입 스케일 `typography`, 그림자 `shadow`,
+  불투명도 `opacity`, 모션 시간과 곡선 `motion`(`cubicBezier(...motion.easeOut)`). 색은 없다(색은 `theme.ts`에서 받는다)
+- `ui/` - `Button`(filled/tonal/text), `Card`, 눌림 피드백 `PressableScale`
 - `prefs.ts` - AsyncStorage 기반 값 저장/복원
 - `ads/` - AdMob 배너, UMP 광고 동의, 보상형 광고 (아래 참고)
 - `share/` - 브랜드 카드 골격과 캡처/공유/저장
@@ -31,6 +35,9 @@
 <ThemedLineChart labels={labels} values={values} decimalPlaces={0} locale={appLocale} ... />
 ```
 
+`fromZero`는 Y축을 0부터 그린다. `extraSeries` 항목에 `dashed: true`를 주면 그 계열만 점선이라
+색을 구분하기 어려워도 계열을 알아볼 수 있다.
+
 ### 다른 앱에 역전파할 때 (loan-calculator, brick-rogue, poker-defense 의 kit/chart)
 
 1. `chart/yAxisDecimalPlaces.ts` 와 테스트 `__tests__/yAxisDecimalPlaces.test.ts` 를 복사하고,
@@ -39,6 +46,15 @@
    이 파일과 같게 넣는다. 그 앱 고유 기능(extraSeries 등)은 그대로 둔다
 3. 차트를 쓰는 화면에서 `locale={appLocale}` 을 넘긴다. 천 단위 구분자가 붙어 라벨이 넓어지므로
    큰 금액 차트는 de/es 로 바꿔 Y축이 잘리지 않는지 눈으로 본다
+
+## 디자인 토큰/공용 UI를 다른 앱에 역전파할 때
+
+1. `tokens.ts`, `ui/`, `theme.ts`와 테스트 `__tests__/brandTones.test.ts`를 복사한다. `theme.ts`의
+   기존 export는 그대로이고 추가만 있다. `ui/`는 `react-native-reanimated` 4 이상이 필요하다
+2. 화면에서 `const tones = useBrandTones(BRANDING.brandColor)`를 만들어 `Button`의 `tones`로 넘기고,
+   `Card`에는 `useThemeColors()` 결과를 `colors`로 넘긴다. 브랜드 색은 `#RRGGBB`여야 한다
+3. `accent`는 kit 기본 `PALETTES` 표면에 맞춘 값이다. 표면 색을 override하는 앱은
+   `useBrandTones(brandColor, [colors.card, colors.background, colors.buttonBg])`처럼 `surfaces`를 넘긴다
 
 ## ads/ - UMP 광고 동의
 

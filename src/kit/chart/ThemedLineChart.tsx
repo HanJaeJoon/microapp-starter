@@ -1,5 +1,5 @@
 import React from 'react';
-import { ViewStyle } from 'react-native';
+import { Platform, ViewStyle } from 'react-native';
 import { LineChart } from 'react-native-chart-kit';
 import { formatDecimal } from '../currency';
 import { ThemeColors } from '../theme';
@@ -25,7 +25,13 @@ export function ThemedLineChart(props: {
    * 주 계열과 함께 그릴 추가 계열. 방식별 비교처럼 여러 곡선을 겹칠 때 쓴다.
    * 색은 앱이 지정한다 - kit 은 브랜드 색 외의 팔레트를 모른다.
    */
-  extraSeries?: { values: number[]; /** `#RRGGBB` */ color: string }[];
+  extraSeries?: {
+    values: number[];
+    /** `#RRGGBB` */
+    color: string;
+    /** 점선으로 그린다. 색만으로 계열을 구분하지 않게 할 때 쓴다. */
+    dashed?: boolean;
+  }[];
   /** 계열 이름. 주 계열부터 extraSeries 순서로 대응한다. */
   legend?: string[];
   width: number;
@@ -55,6 +61,8 @@ export function ThemedLineChart(props: {
    * 생략하면 값 범위에 맞춰 고른다 (최소 1, 범위가 좁아 라벨이 뭉개질 때만 늘어난다).
    */
   decimalPlaces?: number;
+  /** y축을 0부터 그린다. */
+  fromZero?: boolean;
 }) {
   const { colors, brandColor, locale } = props;
 
@@ -76,13 +84,18 @@ export function ThemedLineChart(props: {
       data: series.values,
       color: (opacity = 1) => hexToRgba(series.color, strokeOpacity(opacity)),
       strokeWidth: 2,
+      strokeDashArray: series.dashed ? [6, 4] : undefined,
     })),
   ];
 
   // chart-kit 은 Y축 min/max 를 전 계열 합집합으로 잡으므로 자릿수도 전 계열로 고른다.
   const decimalPlaces =
     props.decimalPlaces ??
-    yAxisDecimalPlaces([...props.values, ...(props.extraSeries ?? []).flatMap((s) => s.values)]);
+    yAxisDecimalPlaces([
+      ...props.values,
+      ...(props.extraSeries ?? []).flatMap((s) => s.values),
+      ...(props.fromZero ? [0] : []),
+    ]);
 
   return (
     <LineChart
@@ -91,6 +104,7 @@ export function ThemedLineChart(props: {
       height={props.height ?? 220}
       yAxisSuffix={props.yAxisSuffix ?? ''}
       yAxisInterval={1}
+      fromZero={props.fromZero}
       withDots={!props.hideDots}
       withVerticalLines={!props.hideVerticalLines}
       withShadow={!props.hideFill}
@@ -107,6 +121,8 @@ export function ThemedLineChart(props: {
         labelColor: () => colors.subtext,
         propsForDots: { r: '4', strokeWidth: '2', stroke: brandColor },
         propsForBackgroundLines: { stroke: colors.chartGrid },
+        // web의 SVG 글자는 기본 글꼴이 serif라 앱 글꼴과 어긋난다
+        propsForLabels: Platform.OS === 'web' ? { fontFamily: 'system-ui' } : undefined,
       }}
       bezier={!props.straight}
       // 음수 marginRight 만큼 SVG 캔버스가 넓어진다 (X_LABEL_RIGHT_OVERFLOW 주석 참고).
