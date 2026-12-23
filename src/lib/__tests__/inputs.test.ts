@@ -1,4 +1,4 @@
-import { parseInputs } from '../inputs';
+import { DEFAULT_INPUTS, formatInputDisplay, isDefaultInputs, parseInputs } from '../inputs';
 
 const VALID = {
   principal: '10000',
@@ -56,15 +56,37 @@ describe('parseInputs', () => {
     });
   });
 
-  it('점 로캘에서는 쉼표를 거부한다', () => {
-    expect(parseInputs({ ...VALID, principal: '10,000', annualRatePercent: '5,5' }, '.')).toEqual({
-      ok: false,
-      errors: { principal: 'nonNegative', annualRatePercent: 'nonNegative' },
+  it.each([
+    ['10,000', '.', 10000],
+    ['1,234,567.5', '.', 1234567.5],
+    ['10.000', ',', 10000],
+    ['1.000,5', ',', 1000.5],
+    ['1.234.567', ',', 1234567],
+  ] as const)('세 자리씩 끊은 천 단위 구분자를 떼고 읽는다: "%s" (소수 구분자 "%s")', (principal, separator, expected) => {
+    expect(parseInputs({ ...VALID, principal }, separator)).toMatchObject({
+      ok: true,
+      values: { principal: expected },
     });
   });
 
-  it('쉼표 로캘에서도 천 단위 구분자가 섞이면 거부한다', () => {
-    expect(parseInputs({ ...VALID, principal: '1.000,5' }, ',').ok).toBe(false);
+  it.each([
+    ['10,5', '.'],
+    ['1,0000', '.'],
+    ['1000,000', '.'],
+    ['1,000,00', '.'],
+    ['1.00.000', ','],
+  ] as const)('세 자리로 끊기지 않으면 천 단위로 보지 않고 거부한다: "%s" (소수 구분자 "%s")', (principal, separator) => {
+    expect(parseInputs({ ...VALID, principal }, separator)).toEqual({
+      ok: false,
+      errors: { principal: 'nonNegative' },
+    });
+  });
+
+  it('쉼표 로캘에서 점 소수 1.5는 그대로 1.5로 읽는다', () => {
+    expect(parseInputs({ ...VALID, annualRatePercent: '1.5' }, ',')).toMatchObject({
+      ok: true,
+      values: { annualRatePercent: 1.5 },
+    });
   });
 
   it('쉼표 로캘에서도 쉼표가 여러 개면 거부한다', () => {
@@ -86,5 +108,33 @@ describe('parseInputs', () => {
       ok: true,
       values: { principal: 10 },
     });
+  });
+});
+
+describe('formatInputDisplay', () => {
+  it.each([
+    ['10000', '.', '10,000'],
+    ['300', '.', '300'],
+    ['1234567.50', '.', '1,234,567.50'],
+    ['1234.', '.', '1,234.'],
+    ['1234,5', ',', '1.234,5'],
+    ['10000', ',', '10.000'],
+    ['10,000', '.', '10,000'],
+    ['10.000', ',', '10.000'],
+    // 쉼표 로캘에서도 점 소수를 받으므로 계산에 쓰인 값대로 보여준다
+    ['1234.5', ',', '1.234,5'],
+  ] as const)('"%s" (소수 구분자 "%s") -> "%s"', (raw, separator, expected) => {
+    expect(formatInputDisplay(raw, separator)).toBe(expected);
+  });
+
+  it.each(['', 'abc', '-5', '10,00', '1.2.3', 'Infinity'])('읽을 수 없는 값은 그대로 둔다: "%s"', (raw) => {
+    expect(formatInputDisplay(raw, '.')).toBe(raw);
+  });
+});
+
+describe('isDefaultInputs', () => {
+  it('네 값이 모두 기본값일 때만 true', () => {
+    expect(isDefaultInputs({ ...DEFAULT_INPUTS })).toBe(true);
+    expect(isDefaultInputs({ ...DEFAULT_INPUTS, years: '30' })).toBe(false);
   });
 });
