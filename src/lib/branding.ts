@@ -29,10 +29,30 @@ export const BRANDING = {
   storageKeyPrefix: 'microapp-starter',
 } as const;
 
-/** 브랜드 색에서 파생돼 kit/theme 의 기본 팔레트를 덮어쓰는 값. */
+/** kit/theme 의 기본 팔레트를 브랜드 색조가 도는 차가운 중립색으로 덮어쓰는 값. 대비는 theme.test.ts 가 지킨다. */
 export const THEME_OVERRIDES = {
-  light: { bannerBg: '#e7f1fd' },
-  dark: { bannerBg: '#16283c' },
+  light: {
+    background: '#F3F6FB',
+    card: '#FFFFFF',
+    text: '#141B26',
+    subtext: '#515B6B',
+    faint: '#6B7587',
+    border: '#DCE3EC',
+    buttonBg: '#EAF0F8',
+    chartGrid: '#E9EEF5',
+    bannerBg: '#e7f1fd',
+  },
+  dark: {
+    background: '#0E1218',
+    card: '#171D26',
+    text: '#EEF2F7',
+    subtext: '#A9B4C3',
+    faint: '#8591A3',
+    border: '#2A3340',
+    buttonBg: '#222B38',
+    chartGrid: '#242D3A',
+    bannerBg: '#16283c',
+  },
 } as const;
 
 export function storageKey(name: string): string {
